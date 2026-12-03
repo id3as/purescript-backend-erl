@@ -646,11 +646,11 @@ codegenPrimOp codegenEnv = case _ of
         OpIntBitZeroFillShiftRight ->
           S.BinOp S.ShiftRight x' y'
 
+        OpIntNum OpDivide -> euclideanIntDiv x' y'
         OpIntNum o' -> S.BinOp
           ( case o' of
               OpAdd -> S.Add
-              -- FIXME
-              OpDivide -> S.IDivide
+              OpDivide -> S.IDivide -- handled above
               OpMultiply -> S.Multiply
               OpSubtract -> S.Subtract
           )
@@ -670,3 +670,44 @@ codegenPrimOp codegenEnv = case _ of
         OpStringAppend ->
           S.BinaryAppend x' y'
         OpStringOrd o' -> opOrd o' x' y'
+
+-- | PureScript's `div` on Int is Euclidean - the remainder is never negative,
+-- | so for a positive divisor it rounds down - and `x div 0` is 0. Erlang's
+-- | `div` truncates toward zero and raises on 0, so it is only right when both
+-- | sides are known not to be negative. (`Data.Int.quot` is Erlang's `div`.)
+-- |
+-- | A positive constant divisor, the common case, costs one comparison more
+-- | than a bare `div`: a dividend that is not negative is divided as it is,
+-- | and a negative one is moved down by one less than the divisor first so
+-- | that truncation rounds down. Any other divisor is checked for 0 and for
+-- | its sign; a negative divisor gives the negated quotient by its magnitude.
+-- | Each side is evaluated once (the case binds it).
+euclideanIntDiv :: ErlExpr -> ErlExpr -> ErlExpr
+euclideanIntDiv x y = case y of
+  S.Literal (S.Integer n) | n > 0 ->
+    S.Case x $ NEA.cons'
+      (S.CaseClause (S.BindVar "Div") (Just (S.Guard (nonNegative dividend))) (S.BinOp S.IDivide dividend y))
+      [ S.CaseClause (S.BindVar "Div") Nothing
+          (S.BinOp S.IDivide (S.BinOp S.Subtract dividend (S.Literal (S.Integer (n - 1)))) y)
+      ]
+  _ ->
+    S.Case x $ NEA.singleton $ S.CaseClause (S.BindVar "Div") Nothing $
+      S.Case y $ NEA.cons'
+        (S.CaseClause (S.MatchLiteral (S.Integer 0)) Nothing (S.Literal (S.Integer 0)))
+        [ S.CaseClause (S.BindVar "Divisor") (Just (S.Guard (S.BinOp S.GreaterThan divisor zero)))
+            (floorBy divisor)
+        , S.CaseClause (S.BindVar "Divisor") Nothing
+            (S.UnaryOp S.Negate (floorBy (S.UnaryOp S.Negate divisor)))
+        ]
+  where
+  dividend = S.Var "Div" []
+  divisor = S.Var "Divisor" []
+  zero = S.Literal (S.Integer 0)
+  nonNegative e = S.BinOp S.GreaterThanOrEqualTo e zero
+  -- the dividend rounded down by a positive `d`
+  floorBy d =
+    S.Case (nonNegative dividend) $ NEA.cons'
+      (S.CaseClause (S.MatchLiteral (S.Atom "true")) Nothing (S.BinOp S.IDivide dividend d))
+      [ S.CaseClause (S.MatchLiteral (S.Atom "false")) Nothing
+          (S.BinOp S.IDivide (S.BinOp S.Add (S.BinOp S.Subtract dividend d) (S.Literal (S.Integer 1))) d)
+      ]

@@ -51,7 +51,27 @@ intOps(X, Y) ->
                   , X bsr Y
                   , X xor Y
                   , X + Y
-                  , X div Y
+                  , case X of
+                      Div ->
+                        case Y of
+                          0 ->
+                            0;
+                          Divisor when Divisor > 0 ->
+                            case Div >= 0 of
+                              true ->
+                                Div div Divisor;
+                              false ->
+                                ((Div - Divisor) + 1) div Divisor
+                            end;
+                          Divisor@1 ->
+                            - case Div >= 0 of
+                              true ->
+                                Div div (- Divisor@1);
+                              false ->
+                                ((Div - (- Divisor@1)) + 1) div (- Divisor@1)
+                            end
+                        end
+                    end
                   , X * Y
                   , X - Y
                   ]).

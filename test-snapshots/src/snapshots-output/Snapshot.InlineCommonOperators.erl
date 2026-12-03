@@ -176,7 +176,28 @@ inlineBinary() ->
   end.
 
 inlineBinary(I, N, B, S, C) ->
-  #{ divInt => I div I
+  #{ divInt =>
+     case I of
+       Div ->
+         case I of
+           0 ->
+             0;
+           Divisor when Divisor > 0 ->
+             case Div >= 0 of
+               true ->
+                 Div div Divisor;
+               false ->
+                 ((Div - Divisor) + 1) div Divisor
+             end;
+           Divisor@1 ->
+             - case Div >= 0 of
+               true ->
+                 Div div (- Divisor@1);
+               false ->
+                 ((Div - (- Divisor@1)) + 1) div (- Divisor@1)
+             end
+         end
+     end
    , divNum => N / N
    , andBool => B andalso B
    , orBool => B orelse B
