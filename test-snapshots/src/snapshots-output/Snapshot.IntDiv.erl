@@ -8,6 +8,8 @@
         , modBy/2
         , divDifferenceBy1000/0
         , divDifferenceBy1000/2
+        , divByMinus3/0
+        , divByMinus3/1
         , divBy1000/0
         , divBy1000/1
         , divBy/0
@@ -63,10 +65,21 @@ divDifferenceBy1000() ->
 
 divDifferenceBy1000(A, B) ->
   case A - B of
-    Div when Div >= 0 ->
-      Div div 1000;
+    Div when Div < 0 ->
+      (Div - 999) div 1000;
     Div@1 ->
-      (Div@1 - 999) div 1000
+      Div@1 div 1000
+  end.
+
+divByMinus3() ->
+  fun divByMinus3/1.
+
+divByMinus3(X) ->
+  case X of
+    Div when Div < 0 ->
+      (Div - 2) div -3;
+    Div@1 ->
+      Div@1 div -3
   end.
 
 divBy1000() ->
@@ -74,10 +87,10 @@ divBy1000() ->
 
 divBy1000(X) ->
   case X of
-    Div when Div >= 0 ->
-      Div div 1000;
+    Div when Div < 0 ->
+      (Div - 999) div 1000;
     Div@1 ->
-      (Div@1 - 999) div 1000
+      Div@1 div 1000
   end.
 
 divBy() ->
@@ -90,25 +103,15 @@ divBy() ->
   end.
 
 divBy(X, Y) ->
-  case X of
-    Div ->
-      case Y of
+  case {X, Y} of
+    {Div, Divisor} ->
+      case Divisor of
         0 ->
           0;
-        Divisor when Divisor > 0 ->
-          case Div >= 0 of
-            true ->
-              Div div Divisor;
-            false ->
-              ((Div - Divisor) + 1) div Divisor
-          end;
-        Divisor@1 ->
-          - case Div >= 0 of
-            true ->
-              Div div (- Divisor@1);
-            false ->
-              ((Div - (- Divisor@1)) + 1) div (- Divisor@1)
-          end
+        _ when Div < 0 ->
+          ((Div - (erlang:abs(Divisor))) + 1) div Divisor;
+        _ ->
+          Div div Divisor
       end
   end.
 
@@ -138,6 +141,13 @@ main() ->
         ((test_assert@foreign:assertImpl(<<"-7 div -2">>))
          ((divBy(-7, -2)) =:= 4))(),
         ((test_assert@foreign:assertImpl(<<"7 div 0">>))((divBy(7, 0)) =:= 0))(),
+        ((test_assert@foreign:assertImpl(<<"-7 div 0">>))((divBy(-7, 0)) =:= 0))(),
+        ((test_assert@foreign:assertImpl(<<"7 div -3">>))
+         ((divByMinus3(7)) =:= -2))(),
+        ((test_assert@foreign:assertImpl(<<"-7 div -3">>))
+         ((divByMinus3(-7)) =:= 3))(),
+        ((test_assert@foreign:assertImpl(<<"-6 div -3">>))
+         ((divByMinus3(-6)) =:= 2))(),
         ((test_assert@foreign:assertImpl(<<"-7 mod 2">>))((modBy(-7, 2)) =:= 1))(),
         ((test_assert@foreign:assertImpl(<<"-7 mod -2">>))
          ((modBy(-7, -2)) =:= 1))(),

@@ -2,6 +2,7 @@
 -- @inline Snapshot.IntDiv.modBy never
 -- @inline Snapshot.IntDiv.divBy1000 never
 -- @inline Snapshot.IntDiv.divDifferenceBy1000 never
+-- @inline Snapshot.IntDiv.divByMinus3 never
 -- @inline Snapshot.IntDiv.quotBy never
 -- @inline Snapshot.IntDiv.remBy never
 module Snapshot.IntDiv where
@@ -29,6 +30,10 @@ divBy1000 x = x `div` 1000
 divDifferenceBy1000 :: Int -> Int -> Int
 divDifferenceBy1000 a b = (a - b) `div` 1000
 
+-- A negative constant divisor
+divByMinus3 :: Int -> Int
+divByMinus3 x = x `div` (-3)
+
 -- `quot` and `rem` truncate toward zero: Erlang's `div` and `rem`
 quotBy :: Int -> Int -> Int
 quotBy x y = x `quot` y
@@ -49,6 +54,10 @@ main = do
   assert' "7 div -2" $ divBy 7 (-2) == -3
   assert' "-7 div -2" $ divBy (-7) (-2) == 4
   assert' "7 div 0" $ divBy 7 0 == 0
+  assert' "-7 div 0" $ divBy (-7) 0 == 0
+  assert' "7 div -3" $ divByMinus3 7 == -2
+  assert' "-7 div -3" $ divByMinus3 (-7) == 3
+  assert' "-6 div -3" $ divByMinus3 (-6) == 2
   assert' "-7 mod 2" $ modBy (-7) 2 == 1
   assert' "-7 mod -2" $ modBy (-7) (-2) == 1
   assert' "div and mod agree" $ divBy (-7) 2 * 2 + modBy (-7) 2 == -7
