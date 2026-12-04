@@ -176,7 +176,18 @@ inlineBinary() ->
   end.
 
 inlineBinary(I, N, B, S, C) ->
-  #{ divInt => I div I
+  #{ divInt =>
+     case {I, I} of
+       {Div, Divisor} ->
+         case Divisor of
+           0 ->
+             0;
+           _ when Div < 0 ->
+             ((Div - (erlang:abs(Divisor))) + 1) div Divisor;
+           _ ->
+             Div div Divisor
+         end
+     end
    , divNum => N / N
    , andBool => B andalso B
    , orBool => B orelse B

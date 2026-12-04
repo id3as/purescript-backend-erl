@@ -126,6 +126,10 @@ specificCalls =
   [ func "Erl.Atom.atom" $ arg' \(NeutralExpr (Lit (LitString s))) -> S.Literal (S.Atom s)
   , func "Erl.Atom.eqImpl" $ S.BinOp S.IdenticalTo <$> codegenArg <*> codegenArg
   , func "Data.Unit.unit" noArgs $> S.Literal (S.Atom "unit")
+  -- truncating division and its remainder: exactly Erlang's (see
+  -- Convert.euclideanIntDiv for `div`)
+  , func "Data.Int.quot" $ S.BinOp S.IDivide <$> codegenArg <*> codegenArg
+  , func "Data.Int.rem" $ S.BinOp S.Remainder <$> codegenArg <*> codegenArg
   , func "Erl.Data.Binary.Type.mempty_" noArgs $> S.Literal (S.String "")
   , func "Erl.Data.Binary.IOData.mempty_" noArgs $> S.List []
   , func "Erl.Data.Binary.IOList.mempty_" noArgs $> S.List []

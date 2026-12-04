@@ -51,7 +51,17 @@ intOps(X, Y) ->
                   , X bsr Y
                   , X xor Y
                   , X + Y
-                  , X div Y
+                  , case {X, Y} of
+                      {Div, Divisor} ->
+                        case Divisor of
+                          0 ->
+                            0;
+                          _ when Div < 0 ->
+                            ((Div - (erlang:abs(Divisor))) + 1) div Divisor;
+                          _ ->
+                            Div div Divisor
+                        end
+                    end
                   , X * Y
                   , X - Y
                   ]).

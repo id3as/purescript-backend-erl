@@ -16,6 +16,7 @@ import Data.Maybe (Maybe(..))
 import Data.Newtype (over, unwrap)
 import Data.Profunctor.Strong ((&&&))
 import Data.Set as Set
+import Data.Ord (abs)
 import Data.Tuple (Tuple(..), fst, snd, uncurry)
 import Partial.Unsafe (unsafeCrashWith)
 import PureScript.Backend.Erl.Calling (ArityPS, CWB(..), CallPS(..), CallingPS(..), Conventions, Converters, GlobalErl(..), applyCall, applyConventions, arity, callAs, callAs', callErl, callPS, converts', thunkErl, toBase, zipAgainst)
@@ -646,16 +647,11 @@ codegenPrimOp codegenEnv = case _ of
         OpIntBitZeroFillShiftRight ->
           S.BinOp S.ShiftRight x' y'
 
-        OpIntNum o' -> S.BinOp
-          ( case o' of
-              OpAdd -> S.Add
-              -- FIXME
-              OpDivide -> S.IDivide
-              OpMultiply -> S.Multiply
-              OpSubtract -> S.Subtract
-          )
-          x'
-          y'
+        OpIntNum o' -> case o' of
+          OpAdd -> S.BinOp S.Add x' y'
+          OpDivide -> euclideanIntDiv x' y'
+          OpMultiply -> S.BinOp S.Multiply x' y'
+          OpSubtract -> S.BinOp S.Subtract x' y'
         OpIntOrd o' -> opOrd o' x' y'
         OpNumberNum o' -> S.BinOp
           ( case o' of
@@ -670,3 +666,47 @@ codegenPrimOp codegenEnv = case _ of
         OpStringAppend ->
           S.BinaryAppend x' y'
         OpStringOrd o' -> opOrd o' x' y'
+
+-- | PureScript's `div` on Int is Euclidean - the remainder is never negative,
+-- | so for a positive divisor it rounds down - and `x div 0` is 0. Erlang's
+-- | `div` truncates toward zero and raises on 0, so it is only right when both
+-- | sides are known not to be negative. (`Data.Int.quot` is Erlang's `div`.)
+-- |
+-- | A dividend that is not negative is divided as it is; a negative one is
+-- | moved down by one less than the divisor's magnitude first, so that the
+-- | truncation lands where Euclidean division does, for either sign of
+-- | divisor (purerl's prelude computes `intDiv` the same way). A constant
+-- | divisor, the common case, costs one comparison more than a bare `div`,
+-- | and a 0 one gives 0. Otherwise the divisor is checked for 0 first.
+-- |
+-- | Both sides are evaluated once and outside any binder this introduces, so
+-- | neither can see the other's name.
+euclideanIntDiv :: ErlExpr -> ErlExpr -> ErlExpr
+euclideanIntDiv x y = case y of
+  S.Literal (S.Integer 0) ->
+    S.Assignments [ Tuple S.Discard x ] zero
+  S.Literal (S.Integer n) ->
+    S.Case x $ NEA.cons'
+      (S.CaseClause (S.BindVar "Div") (Just (S.Guard negative))
+        (S.BinOp S.IDivide (S.BinOp S.Subtract dividend (S.Literal (S.Integer (abs n - 1)))) y))
+      [ S.CaseClause (S.BindVar "Div") Nothing (S.BinOp S.IDivide dividend y) ]
+  _ ->
+    S.Case (S.Tupled [ x, y ]) $ NEA.singleton $
+      S.CaseClause (S.MatchTuple [ S.BindVar "Div", S.BindVar "Divisor" ]) Nothing $
+        S.Case divisor $ NEA.cons'
+          (S.CaseClause (S.MatchLiteral (S.Integer 0)) Nothing zero)
+          [ S.CaseClause S.Discard (Just (S.Guard negative))
+              ( S.BinOp S.IDivide
+                  ( S.BinOp S.Add
+                      (S.BinOp S.Subtract dividend (S.FunCall (Just (S.Literal (S.Atom "erlang"))) (S.Literal (S.Atom "abs")) [ divisor ]))
+                      (S.Literal (S.Integer 1))
+                  )
+                  divisor
+              )
+          , S.CaseClause S.Discard Nothing (S.BinOp S.IDivide dividend divisor)
+          ]
+  where
+  dividend = S.Var "Div" []
+  divisor = S.Var "Divisor" []
+  zero = S.Literal (S.Integer 0)
+  negative = S.BinOp S.LessThan dividend zero
