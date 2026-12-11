@@ -175,6 +175,7 @@ optimizePatterns = identity
     -- Run it twice since otherwise there are gaps in the chosen numbered
     -- variables from variables that did not end up being necessary
     >>> renameRoot
+    >>> pruneAssignedPatterns
 
 opd :: ErlExpr -> W ErlExpr
 opd e = optimizePatternDemand e
@@ -489,14 +490,31 @@ optimizePatternDemand = case _ of
 
 opdIf :: NonEmptyArray IfClause -> W ErlExpr
 opdIf cases = do
+  -- The first guard always runs, so the record fields it reads are demand on
+  -- the record: they join the pattern at the record's binding site, one map
+  -- match there instead of an `erlang:map_get` per read. Record fields only:
+  -- a well-typed record always has them, whereas an element read in a guard
+  -- may rely on the guard failing quietly for another constructor, and a
+  -- pattern would crash instead.
+  void $ censor recordDemandsOnly $ opd $ (\(IfClause (Guard cond) _) -> cond) (NEA.head cases)
   cases' <- alts cases \(IfClause cond e) -> do
     cond' <- coerce opd cond
     let k = knownFrom (coerce cond)
     e' <- withKnown k (opd e)
     pure $ Tuple [] \_d ds -> IfClause cond' (optimizeDemands ds e')
-  -- The first conditional always runs, so we want to include it in the analysis
-  -- void $ censor justDemands $ opd $ (\(IfClause (Guard cond) _) -> cond) (NEA.head cases)
   pure $ S.If cases'
+
+-- | Keep only demand on record fields: element (ADT) demand becomes plain
+-- | demand on the value, and global calls are dropped.
+recordDemandsOnly :: MDemands -> MDemands
+recordDemandsOnly = over Multiplicative case _ of
+  NullAndVoid -> NullAndVoid
+  Demands _ m -> Demands Map.empty (recordOnly <$> m)
+  where
+  recordOnly = case _ of
+    DemandRecord i fields -> DemandRecord i (recordOnly <$> fields)
+    DemandADT i _ _ -> Demand (max 1 i)
+    d -> d
 
 --------------------------------------------------------------------------------
 -- Known-constructor simplification                                           --
@@ -1346,3 +1364,55 @@ mapChildExprs f = case _ of
   S.BinOp op a b -> S.BinOp op (f a) (f b)
   S.UnaryOp op a -> S.UnaryOp op (f a)
   S.BinaryAppend a b -> S.BinaryAppend (f a) (f b)
+
+-- | Renaming turns every binding nothing reads into `_`, after the demand
+-- | pass has built its assignment patterns, so those patterns are left with
+-- | parts that bind nothing: `#{busy := _, sources := S} = PData`, or
+-- | `{just, _}` inside one. Each still costs the BEAM a key lookup or a tag
+-- | test. In an assignment (unlike a case clause or a function head) a pattern
+-- | does not choose a branch: the code before it has already established the
+-- | shape, by the value's type or by a guard on its tag. So a part that binds
+-- | nothing can go, and an assignment left binding nothing goes too when its
+-- | right-hand side is only a variable or a field or element read of one.
+pruneAssignedPatterns :: ErlExpr -> ErlExpr
+pruneAssignedPatterns = go
+  where
+  go e0 = case mapChildExprs go e0 of
+    S.Assignments asgns body -> case Array.mapMaybe pruneAssignment asgns of
+      [] -> body
+      asgns' -> S.Assignments asgns' body
+    e1 -> e1
+
+  pruneAssignment (Tuple pat e) = case pruneBindingPattern pat of
+    S.Discard | isPureRead e -> Nothing
+    pat' -> Just (Tuple pat' e)
+
+-- | The parts of a pattern that bind something, as an assignment needs them.
+pruneBindingPattern :: ErlPattern -> ErlPattern
+pruneBindingPattern = case _ of
+  S.MatchMap kvs ->
+    case Array.filter (notEq S.Discard <<< snd) (map pruneBindingPattern <$> kvs) of
+      [] -> S.Discard
+      kvs' -> S.MatchMap kvs'
+  S.MatchTuple ps -> do
+    let ps' = pruneBindingPattern <$> ps
+    if Array.all bindsNothing ps' then S.Discard else S.MatchTuple ps'
+  S.MatchBoth v p -> case pruneBindingPattern p of
+    S.Discard -> S.BindVar v
+    p' -> S.MatchBoth v p'
+  p -> p
+  where
+  bindsNothing = case _ of
+    S.Discard -> true
+    S.MatchLiteral _ -> true
+    _ -> false
+
+-- | A variable, a literal, or `erlang:element` / `erlang:map_get` of one:
+-- | nothing to evaluate for its effects.
+isPureRead :: ErlExpr -> Boolean
+isPureRead = case _ of
+  S.Var _ _ -> true
+  S.Literal _ -> true
+  S.FunCall (Just (S.Literal (S.Atom "erlang"))) (S.Literal (S.Atom fn)) [ S.Literal _, e ]
+    | fn == "element" || fn == "map_get" -> isPureRead e
+  _ -> false
