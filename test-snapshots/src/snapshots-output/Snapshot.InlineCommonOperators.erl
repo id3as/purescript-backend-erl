@@ -40,7 +40,7 @@ min() ->
 
 min(X, Y) ->
   begin
-    V = ((erlang:map_get(compare, data_ord@ps:ordInt()))(X))(Y),
+    V = data_ord@foreign:ordIntImpl({lT}, {eQ}, {gT}, X, Y),
     case V of
       {lT} ->
         X;
@@ -64,7 +64,7 @@ max() ->
 
 max(X, Y) ->
   begin
-    V = ((erlang:map_get(compare, data_ord@ps:ordInt()))(X))(Y),
+    V = data_ord@foreign:ordIntImpl({lT}, {eQ}, {gT}, X, Y),
     case V of
       {lT} ->
         Y;
