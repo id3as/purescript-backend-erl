@@ -323,6 +323,17 @@ codegenTopLevelBinding currentModule (Tuple (Ident i) n) =
 codegenExpr0 :: CodegenEnv -> NeutralExpr -> ErlExpr
 codegenExpr0 codegenEnv = codegenExpr (setCallsHandled true codegenEnv)
 
+-- The prelude's Ord instances whose compare is a foreign function of
+-- (LT, EQ, GT, x, y) in data_ord@foreign.
+primOrdImpl :: String -> Maybe String
+primOrdImpl = case _ of
+  "ordInt" -> Just "ordIntImpl"
+  "ordNumber" -> Just "ordNumberImpl"
+  "ordString" -> Just "ordStringImpl"
+  "ordChar" -> Just "ordCharImpl"
+  "ordBoolean" -> Just "ordBooleanImpl"
+  _ -> Nothing
+
 setCallsHandled :: Boolean -> CodegenEnv -> CodegenEnv
 setCallsHandled callsHandled codegenEnv | codegenEnv.callsHandled == callsHandled = codegenEnv
 setCallsHandled callsHandled codegenEnv = codegenEnv { callsHandled = callsHandled }
@@ -347,6 +358,20 @@ codegenExpr codegenEnv0@{ currentModule } s | codegenEnv <- setCallsHandled fals
     S.Var (toErlVar i l) self
   Lit l ->
     codegenLiteral codegenEnv l
+  -- `compare a b` through one of the prelude's primitive Ord dictionaries,
+  -- left over after optimisation because the Ordering is used as a value (as
+  -- derived Ord instances do). The optimiser turns `compare a b == LT` and the
+  -- like into native operators itself, so this only sees what it could not.
+  -- Calling the foreign implementation directly avoids rebuilding the
+  -- dictionary, which is too small to memoise, and its curried compare.
+  App (NeutralExpr (Accessor (NeutralExpr (Var (Qualified (Just (ModuleName "Data.Ord")) (Ident dict)))) (GetProp "compare"))) p
+    | Just impl <- primOrdImpl dict
+    , [ a, b ] <- NEA.toArray p ->
+        S.FunCall (Just (S.atomLiteral "data_ord@foreign")) (S.atomLiteral impl)
+          [ tagAtomTuple "LT", tagAtomTuple "EQ", tagAtomTuple "GT", codegenExpr codegenEnv a, codegenExpr codegenEnv b ]
+        where
+        tagAtomTuple c = S.Tupled [ tagAtom (Ident c) ]
+
   App f p ->
     S.curriedApp (codegenExpr0 codegenEnv f) (codegenExpr codegenEnv <$> p)
   Abs a e -> do
