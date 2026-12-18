@@ -63,18 +63,18 @@ show2() ->
 test3() ->
   fun test3/1.
 
-test3(R = #{ type := R@1 }) ->
+test3(R) ->
   if
-    R@1 =:= c ->
-      (erlang:map_get(show, showArray()))(erlang:map_get(value, R));
-    R@1 =:= b ->
-      data_show@foreign:showStringImpl(erlang:map_get(value, R));
-    R@1 =:= a ->
-      data_show@foreign:showIntImpl(erlang:map_get(value, R));
+    (erlang:element(1, R)) =:= c ->
+      (erlang:map_get(show, showArray()))(erlang:element(2, R));
+    (erlang:element(1, R)) =:= b ->
+      data_show@foreign:showStringImpl(erlang:element(2, R));
+    (erlang:element(1, R)) =:= a ->
+      data_show@foreign:showIntImpl(erlang:element(2, R));
     true ->
       erlang:error(<<
         "Data.Variant: pattern match failure [atom(",
-        (erlang:atom_to_binary(R@1))/binary,
+        (erlang:atom_to_binary(erlang:element(1, R)))/binary,
         ")]"
       >>)
   end.
@@ -84,34 +84,34 @@ test2() ->
 
 test2(_) ->
   fun
-    (#{ type := a, value := Value }) ->
+    ({a, Value}) ->
       fun
-        (#{ type := a, value := Value@1 }) ->
+        ({a, Value@1}) ->
           { data_show@foreign:showIntImpl(Value)
           , data_show@foreign:showIntImpl(Value@1)
           };
-        (#{ type := b, value := Value@1 }) ->
+        ({b, Value@1}) ->
           {data_show@foreign:showIntImpl(Value), Value@1};
-        (#{ type := c, value := Value@1 }) ->
+        ({c, Value@1}) ->
           { data_show@foreign:showIntImpl(Value)
           , (erlang:map_get(show, showArray()))(Value@1)
           }
       end;
-    (#{ type := b, value := Value }) ->
+    ({b, Value}) ->
       begin
         V =
           fun
-            (#{ type := a, value := Value@1 }) ->
+            ({a, Value@1}) ->
               fun
                 (B1) ->
                   {B1, data_show@foreign:showIntImpl(Value@1)}
               end;
-            (#{ type := b, value := Value@1 }) ->
+            ({b, Value@1}) ->
               fun
                 (B1) ->
                   {B1, Value@1}
               end;
-            (#{ type := c, value := Value@1 }) ->
+            ({c, Value@1}) ->
               fun
                 (B1) ->
                   {B1, (erlang:map_get(show, showArray()))(Value@1)}
@@ -122,7 +122,7 @@ test2(_) ->
             (V(A))(Value)
         end
       end;
-    (#{ type := c, value := Value }) ->
+    ({c, Value}) ->
       fun
         (V2) ->
           {(erlang:map_get(show, showArray()))(Value), (show2())(V2)}
@@ -134,21 +134,21 @@ test1() ->
 
 test1(_) ->
   fun
-    (#{ type := a, value := Value }) ->
+    ({a, Value}) ->
       if
         Value =:= 5 ->
           6;
         true ->
           erlang:error({fail, <<"Failed pattern match">>})
       end;
-    (#{ type := b, value := Value }) ->
+    ({b, Value}) ->
       if
         Value =:= <<"5">> ->
           7;
         true ->
           erlang:error({fail, <<"Failed pattern match">>})
       end;
-    (#{ type := c, value := Value }) ->
+    ({c, Value}) ->
       case (array:size(Value)) =:= 5 of
         true ->
           8;
@@ -166,32 +166,27 @@ noInline(A) ->
 demandAnalysisBug() ->
   fun demandAnalysisBug/1.
 
-demandAnalysisBug(R = #{ type := R@1 }) ->
-  (R@1 =:= a) andalso ((erlang:map_get(nested, erlang:map_get(value, R))) =:= 2).
+demandAnalysisBug(R) ->
+  ((erlang:element(1, R)) =:= a)
+    andalso ((erlang:map_get(nested, erlang:element(2, R))) =:= 2).
 
 result() ->
   ?MEMOIZE_AS(
     {snapshot_erl_data_variant@ps, result, '(memoized)'},
     90,
-    { { (noInline(test1(undefined)))(#{ type => a, value => 5 })
-      , (noInline(test1(undefined)))(#{ type => b, value => <<"5">> })
+    { { (noInline(test1(undefined)))({a, 5})
+      , (noInline(test1(undefined)))({b, <<"5">>})
       , (noInline(test1(undefined)))
-        (#{ type => c
-          , value => array:from_list([unit, unit, unit, unit, unit])
-          })
+        ({c, array:from_list([unit, unit, unit, unit, unit])})
       }
-    , ((noInline(test2(undefined)))(#{ type => a, value => 1 }))
-      (#{ type => a, value => 2 })
-    , { (noInline(fun test3/1))(#{ type => a, value => 5 })
-      , (noInline(fun test3/1))(#{ type => b, value => <<"hi">> })
-      , (noInline(fun test3/1))
-        (#{ type => c, value => array:from_list([unit, unit, unit]) })
+    , ((noInline(test2(undefined)))({a, 1}))({a, 2})
+    , { (noInline(fun test3/1))({a, 5})
+      , (noInline(fun test3/1))({b, <<"hi">>})
+      , (noInline(fun test3/1))({c, array:from_list([unit, unit, unit])})
       }
-    , { (noInline(fun demandAnalysisBug/1))
-        (#{ type => a, value => #{ nested => 2 } })
-      , (noInline(fun demandAnalysisBug/1))
-        (#{ type => a, value => #{ nested => 3 } })
-      , (noInline(fun demandAnalysisBug/1))(#{ type => b, value => unit })
+    , { (noInline(fun demandAnalysisBug/1))({a, #{ nested => 2 }})
+      , (noInline(fun demandAnalysisBug/1))({a, #{ nested => 3 }})
+      , (noInline(fun demandAnalysisBug/1))({b, unit})
       }
     }
   ).

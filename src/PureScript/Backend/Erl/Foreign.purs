@@ -233,9 +233,12 @@ erl_atom =
 erl_data_variant_internal_matchImpl :: ForeignSemantics
 erl_data_variant_internal_matchImpl = evaluator $ func "Erl.Data.Variant.Internal.matchImpl" $ compact $ partial ado
   fns <- arg' \(NeutLit (LitRecord fns)) -> fns
-  Tuple variantType variantValue <- arg'' \(NeutLit (LitRecord props)) ->
-    let Just (NeutLit (LitString variantType)) = findProp "type" props
-    in Tuple variantType <$> findProp "value" props
+  -- the variant, {Tag, Value}, built by Erl.Data.Tuple.tuple2 with a literal
+  -- tag
+  Tuple variantType variantValue <- argMatch $ func "Erl.Data.Tuple.tuple2" ado
+    variantType <- arg' \(NeutLit (LitString t)) -> t
+    variantValue <- arg
+    in Tuple variantType variantValue
   env <- getEnv
   in evalApp env <$> findProp variantType fns <@> [variantValue]
 

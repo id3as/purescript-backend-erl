@@ -1453,13 +1453,14 @@
       },
       "erl-variant": {
         "git": "https://github.com/id3as/purescript-erl-variant.git",
-        "ref": "f14e3cca6726c1c6c50cc7499df04de15619c820",
+        "ref": "e4d7e024caf47b0dd0fcf669db7e38f458aad20b",
         "dependencies": [
           "control",
           "debugged",
           "either",
           "enums",
           "erl-atom",
+          "erl-tuples",
           "foldable-traversable",
           "lists",
           "maybe",
@@ -1790,13 +1791,14 @@
     "erl-variant": {
       "type": "git",
       "url": "https://github.com/id3as/purescript-erl-variant.git",
-      "rev": "f14e3cca6726c1c6c50cc7499df04de15619c820",
+      "rev": "e4d7e024caf47b0dd0fcf669db7e38f458aad20b",
       "dependencies": [
         "control",
         "debugged",
         "either",
         "enums",
         "erl-atom",
+        "erl-tuples",
         "foldable-traversable",
         "lists",
         "maybe",

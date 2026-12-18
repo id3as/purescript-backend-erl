@@ -176,6 +176,36 @@ optimizePatterns = identity
     -- variables from variables that did not end up being necessary
     >>> renameRoot
     >>> pruneAssignedPatterns
+    >>> legaliseIfGuards
+
+-- | An `if` guard must be a guard expression, and the passes above can leave
+-- | one that is not: a read they name inside a short-circuit (`andalso begin
+-- | V = ..., ?IS_KNOWN_TAG(t, 0, V) end`), which erlc rejects as an illegal
+-- | guard. From the first such clause on, the `if` becomes a `case` on the
+-- | condition, which is how the converter writes any condition that is not a
+-- | guard.
+legaliseIfGuards :: ErlExpr -> ErlExpr
+legaliseIfGuards = go
+  where
+  go e = case mapChildExprs go e of
+    S.If clauses -> legalise (NEA.toArray clauses)
+    e' -> e'
+  legalise cs = do
+    let { init, rest } = Array.span (\(IfClause (Guard g) _) -> S.guardExpr g) cs
+    case Array.uncons rest of
+      Nothing -> case init of
+        [ IfClause (Guard (S.Literal (S.Atom "true"))) body ] -> body
+        _ -> maybe ifClause S.If (NEA.fromArray init)
+      Just { head: IfClause (Guard g) body, tail } -> do
+        let
+          asCase = S.Case g $ NEA.cons'
+            (CaseClause (S.MatchLiteral (S.Atom "true")) Nothing body)
+            [ CaseClause S.Discard Nothing (legalise tail) ]
+        case NEA.fromArray init of
+          Nothing -> asCase
+          Just init' -> S.If (NEA.snoc init' (IfClause (Guard (S.Literal (S.Atom "true"))) asCase))
+  -- what an `if` with no true guard does
+  ifClause = S.callGlobal "erlang" "error" [ S.Literal (S.Atom "if_clause") ]
 
 opd :: ErlExpr -> W ErlExpr
 opd e = optimizePatternDemand e
