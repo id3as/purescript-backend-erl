@@ -97,7 +97,7 @@ caseInChain(I) ->
               end
           end,
         ('don\'tInlineMeMe'(<<"y">>))(),
-        V1 = ((erlang:map_get(compare, data_ord@ps:ordInt()))(I))(8),
+        V1 = data_ord@foreign:ordIntImpl({lT}, {eQ}, {gT}, I, 8),
         _ =
           case V1 of
             {eQ} ->
