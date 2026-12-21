@@ -61,7 +61,7 @@ result() ->
   ({7, <<"hithere">>}).
 
 fsttf2() ->
-  (erl_data_tuple@foreign:fst(tf2()))(12).
+  (erlang:element(1, tf2()))(12).
 
 fstt2() ->
   4.

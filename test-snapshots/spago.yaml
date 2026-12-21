@@ -39,8 +39,9 @@ workspace:
         - enums
         - lists
         - type-equality
+        - erl-tuples
       git: https://github.com/id3as/purescript-erl-variant.git
-      ref: f14e3cca6726c1c6c50cc7499df04de15619c820
+      ref: e4d7e024caf47b0dd0fcf669db7e38f458aad20b # main: a variant is {Tag, Value}
     debugged:
       dependencies:
         - arrays

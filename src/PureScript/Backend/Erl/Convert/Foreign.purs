@@ -126,6 +126,10 @@ specificCalls =
   [ func "Erl.Atom.atom" $ arg' \(NeutralExpr (Lit (LitString s))) -> S.Literal (S.Atom s)
   , func "Erl.Atom.eqImpl" $ S.BinOp S.IdenticalTo <$> codegenArg <*> codegenArg
   , func "Data.Unit.unit" noArgs $> S.Literal (S.Atom "unit")
+  -- a Tuple2's halves: element/2 is a guard BIF, so a read stays a pure read
+  -- (and a variant's tag test can be a guard), where the FFI call is not
+  , func "Erl.Data.Tuple.fst" $ (\t -> S.callGlobal "erlang" "element" [ S.Literal (S.Integer 1), t ]) <$> codegenArg
+  , func "Erl.Data.Tuple.snd" $ (\t -> S.callGlobal "erlang" "element" [ S.Literal (S.Integer 2), t ]) <$> codegenArg
   -- truncating division and its remainder: exactly Erlang's (see
   -- Convert.euclideanIntDiv for `div`)
   , func "Data.Int.quot" $ S.BinOp S.IDivide <$> codegenArg <*> codegenArg
@@ -160,9 +164,10 @@ specificCalls =
     NeutralExpr (Lit (LitRecord fns)) <- arg
     codegenExpr <- getEnv
     in S.Fun Nothing $ fns <#> \(Prop variantType fn) -> Tuple
-      do S.FunHead [S.MatchMap [Tuple "type" (S.MatchLiteral (S.Atom variantType)), Tuple "value" (S.BindVar "Value")]] Nothing
+      do S.FunHead [S.MatchTuple [S.MatchLiteral (S.Atom variantType), S.BindVar "Value"]] Nothing
       do S.curriedApp (codegenExpr fn) [S.Var "Value" []]
 
+  -- A variant is {Tag, Value} (see Erl.Data.Variant.Internal.VariantRep).
   -- Needs some mechanism for fresh names :(
   -- Needs some way to unpack locals into literals ...
   -- , func "Erl.Data.Variant.Internal.matchImpl" $ partial ado
@@ -170,18 +175,18 @@ specificCalls =
   --     variant <- codegenArg
   --     codegenExpr <- getEnv
   --     in S.Case variant $ fns <#> \(Prop variantType fn) ->
-  --       S.CaseClause (S.MatchMap [Tuple "type" (S.MatchLiteral (S.Atom variantType)), Tuple "value" (S.BindVar "Value")]) Nothing
+  --       S.CaseClause (S.MatchTuple [S.MatchLiteral (S.Atom variantType), S.BindVar "Value"]) Nothing
   --       do S.curriedApp (codegenExpr fn) [S.Var "Value" []]
   -- , func "Erl.Data.Variant.Internal.matchImpl" $ partial ado
   --     NeutralExpr (Lit (LitRecord fns)) <- arg
   --     codegenExpr <- getEnv
   --     in S.Fun Nothing $ fns <#> \(Prop variantType fn) -> Tuple
-  --       do S.FunHead [S.MatchMap [Tuple "type" (S.MatchLiteral (S.Atom variantType)), Tuple "value" (S.BindVar "Value")]] Nothing
+  --       do S.FunHead [S.MatchTuple [S.MatchLiteral (S.Atom variantType), S.BindVar "Value"]] Nothing
   --       do S.curriedApp (codegenExpr fn) [S.Var "Value" []]
   -- , func "Erl.Data.Variant.Internal.matchImpl" ado
   --     fns <- codegenArg
   --     in S.Fun Nothing $ pure $ Tuple
-  --       do S.FunHead [S.MatchMap [Tuple "type" (S.BindVar "Type"), Tuple "value" (S.BindVar "Value")]] Nothing
+  --       do S.FunHead [S.MatchTuple [S.BindVar "Type", S.BindVar "Value"]] Nothing
   --       do S.curriedApp (S.callGlobal "erlang" "map_get" [S.Var "Type" [], fns]) [S.Var "Value" []]
 
   , func "Partial._unsafePartial" $ S.curriedApp <$> codegenArg <@> [S.atomLiteral "unit"]
