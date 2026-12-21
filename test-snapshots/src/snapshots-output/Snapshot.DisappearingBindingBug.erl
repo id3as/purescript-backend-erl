@@ -5,15 +5,15 @@
 thing() ->
   fun thing/1.
 
-thing(Opts) ->
+thing(#{ prefix := Opts, secondBit := Opts@1 }) ->
   if
-    erlang:map_get(prefix, Opts) ->
+    Opts ->
       [<<"prefix">>];
     true ->
       [<<"prefix">>]
   end
     ++ (if
-      erlang:map_get(secondBit, Opts) ->
+      Opts@1 ->
         [<<"secondbit">>];
       true ->
         [<<"nosecondbit">>]

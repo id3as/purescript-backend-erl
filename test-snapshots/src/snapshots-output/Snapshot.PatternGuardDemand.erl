@@ -66,9 +66,9 @@ scanFlip() ->
       end
   end.
 
-scanFlip(S, _) ->
+scanFlip(#{ metrics := S }, _) ->
   if
-    (erlang:map_get(metrics, S)) > 10 ->
+    S > 10 ->
       {just, 1};
     true ->
       {nothing}
@@ -154,18 +154,12 @@ processE( V
               {just, _} ->
                 begin
                   #{ source := V2@3 } = V2,
-                  #{ pipeline := {just, _} } = V1,
                   V@1 = scanFlip(V1, V2@3),
                   case V@1 of
                     {just, V@2} ->
                       begin
                         #{ payload := #{ p := V2@4 } } = V2,
-                        #{ held := V1@5
-                         , metrics := V1@6
-                         , pending := V1@7
-                         , pipeline := _
-                         } =
-                          V1,
+                        #{ held := V1@5, metrics := V1@6, pending := V1@7 } = V1,
                         V@3 =
                           effect_ref@ps:modify_(
                             fun
@@ -222,7 +216,7 @@ processE( V
           {just, _} ->
             begin
               #{ payload := #{ p := V2@3 } } = V2,
-              #{ meta := {just, V1@5}, pipeline := _ } = V1,
+              #{ meta := {just, V1@5} } = V1,
               V@2 = V1@5 + V2@3,
               fun
                 () ->
